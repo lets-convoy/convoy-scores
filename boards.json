@@ -9,6 +9,7 @@
   {"id": "switchback-long", "game": "Switchback", "name": "Long Haul", "kind": "time", "least": 2440, "most": 60000, "speed": 1},
   {"id": "switchback-winter", "game": "Switchback", "name": "Winter Ridge", "kind": "time", "least": 2370, "most": 60000, "speed": 1},
   {"id": "last-light", "game": "Last Light", "name": "", "kind": "points", "least": 1, "most": 1000000, "rate": 150, "burst": 15000},
+  {"id": "powder-day", "game": "Powder Day", "name": "Best run", "kind": "points", "least": 1, "most": 20000, "rate": 200, "burst": 10000},
   {"id": "winch-out-ledge", "game": "Winch Out", "name": "First Ledge", "kind": "time", "least": 6325, "most": 720000, "speed": 1},
   {"id": "winch-out-mud", "game": "Winch Out", "name": "Mud Season", "kind": "time", "least": 11000, "most": 720000, "speed": 1},
   {"id": "winch-out-boulders", "game": "Winch Out", "name": "Boulder Garden", "kind": "time", "least": 8250, "most": 720000, "speed": 1},
