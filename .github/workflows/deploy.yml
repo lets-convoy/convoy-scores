@@ -1,0 +1,69 @@
+# Tests, builds and publishes the server, then points compose.yaml at the new
+# image. Portainer sees that commit and redeploys. README.md has the setup.
+name: Deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/lets-convoy/convoy-scores
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./...
+      - run: docker build .
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: deploy
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      # Portainer has no login for the registry, so don't point it at an image
+      # it can't fetch.
+      - name: Check anyone can pull the image
+        run: |
+          docker logout ghcr.io
+          if ! docker manifest inspect "$IMAGE:sha-$GITHUB_SHA" > /dev/null; then
+            echo "::error::Make the convoy-scores package public, then re-run this job."
+            exit 1
+          fi
+
+      - name: Point compose.yaml at the new image
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+          sed -i -e '/^    build: \.$/d' -e "s|^    image: .*|    image: $IMAGE:sha-$GITHUB_SHA|" compose.yaml
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Deploy ${GITHUB_SHA::7}" compose.yaml
+          git push origin main
