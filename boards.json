@@ -21,5 +21,6 @@
   {"id": "supply-line-bay", "game": "Supply Line", "name": "Lantern Bay", "kind": "time", "least": 96000, "most": 36000000, "speed": 3, "saved": true},
   {"id": "camp-kitchen", "game": "Camp Kitchen", "name": "Alone", "kind": "points", "least": 1, "most": 12000, "rate": 40, "burst": 2000},
   {"id": "camp-kitchen-crew", "game": "Camp Kitchen", "name": "With a crew", "kind": "points", "least": 1, "most": 12000, "rate": 80, "burst": 2500},
-  {"id": "trail-crew", "game": "Trail Crew", "name": "", "kind": "time", "least": 60000, "most": 36000000, "speed": 1, "saved": true}
+  {"id": "trail-crew", "game": "Trail Crew", "name": "", "kind": "time", "least": 60000, "most": 36000000, "speed": 1, "saved": true},
+  {"id": "trail-badges", "game": "Trail Badges", "name": "Alone", "kind": "points", "least": 1, "most": 20000, "rate": 200, "burst": 5000}
 ]
