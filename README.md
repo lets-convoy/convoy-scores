@@ -45,6 +45,17 @@ Then:
 
 The site looks for it at `https://scores.letsconvoy.dev`. That's in the website's `assets/server.js`.
 
+## Deploying
+
+Merging to `main` runs `.github/workflows/deploy.yml`. It tests the server, publishes its image as `ghcr.io/lets-convoy/convoy-scores`, and writes the new tag into `compose.yaml`. Portainer sees that commit and redeploys. If the tests or the build fail, the running server is left alone.
+
+Set up once:
+
+1. In the stack in Portainer, turn on **GitOps updates** with **Polling**, every `5m`. **Re-pull image** and **Force redeployment** aren't needed.
+2. The first run stops at "Check anyone can pull the image", because a new package is private. Make the `convoy-scores` package public (its page on GitHub, Package settings, Change visibility), then re-run the failed job.
+
+A deploy restarts the server, which can interrupt online games going through the relay. To go back to an earlier version, put its tag in `compose.yaml`.
+
 ## Looking after the scores
 
 The container has no shell, so run these on the server itself. `docker ps` shows the container's name.
