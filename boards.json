@@ -22,5 +22,12 @@
   {"id": "camp-kitchen", "game": "Camp Kitchen", "name": "Alone", "kind": "points", "least": 1, "most": 12000, "rate": 40, "burst": 2000},
   {"id": "camp-kitchen-crew", "game": "Camp Kitchen", "name": "With a crew", "kind": "points", "least": 1, "most": 12000, "rate": 80, "burst": 2500},
   {"id": "trail-crew", "game": "Trail Crew", "name": "", "kind": "time", "least": 60000, "most": 36000000, "speed": 1, "saved": true},
-  {"id": "trail-badges", "game": "Trail Badges", "name": "Alone", "kind": "points", "least": 1, "most": 20000, "rate": 200, "burst": 5000}
+  {"id": "trail-badges", "game": "Trail Badges", "name": "Alone", "kind": "points", "least": 1, "most": 20000, "rate": 200, "burst": 5000},
+  {"id": "no-way-back-cottonwood", "game": "No Way Back", "name": "Cottonwood Creek", "kind": "time", "least": 5900, "most": 60000, "speed": 1},
+  {"id": "no-way-back-elephant", "game": "No Way Back", "name": "Elephant Hill", "kind": "time", "least": 8300, "most": 60000, "speed": 1},
+  {"id": "no-way-back-rubicon", "game": "No Way Back", "name": "Rubicon Springs", "kind": "time", "least": 8900, "most": 60000, "speed": 1},
+  {"id": "no-way-back-glamis", "game": "No Way Back", "name": "Glamis Dunes", "kind": "time", "least": 8900, "most": 60000, "speed": 1},
+  {"id": "no-way-back-longcanyon", "game": "No Way Back", "name": "Long Canyon", "kind": "time", "least": 8700, "most": 60000, "speed": 1},
+  {"id": "no-way-back-blackbear", "game": "No Way Back", "name": "Black Bear Pass", "kind": "time", "least": 10300, "most": 60000, "speed": 1},
+  {"id": "no-way-back-dusy", "game": "No Way Back", "name": "Dusy Ershim", "kind": "time", "least": 10600, "most": 60000, "speed": 1}
 ]
