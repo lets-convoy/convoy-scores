@@ -82,8 +82,6 @@ The container has no shell, so run these on the server itself. `docker ps` shows
 
 Back up the scores by copying the data folder while the container is stopped.
 
-The No Way Back tables were emptied once, by the first version that had daily tables, because the roads had changed. `scores-before-reset.db` in the data folder has everything from before. To put a score back, copy it from there.
-
 ## Working on it
 
     go test -race ./...

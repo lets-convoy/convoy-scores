@@ -3,9 +3,6 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"fmt"
-	"log"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -135,7 +132,7 @@ func (s *Scores) tidyDays(b *Board, now time.Time) {
 
 // ---------- Changes to the file, made once when the server starts ----------
 
-func (s *Scores) update(file string) error {
+func (s *Scores) update() error {
 	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS tries (board TEXT NOT NULL, player TEXT NOT NULL, attempt INT NOT NULL, run TEXT NOT NULL,
 		posted INT NOT NULL DEFAULT 0, PRIMARY KEY (board, player, attempt)) WITHOUT ROWID`); err != nil {
 		return err
@@ -151,53 +148,6 @@ func (s *Scores) update(file string) error {
 				return err
 			}
 		}
-	}
-	// If this goes wrong the server still has to start: it introduces players too. It tries again next time.
-	if err := s.startOver(file); err != nil {
-		log.Print("The No Way Back tables weren't emptied: ", err)
-	}
-	return nil
-}
-
-// No Way Back's stages were timed on easier roads before December 27, 2026, so its tables begin again, once. Everything
-// from before is kept in a file beside this one.
-func (s *Scores) startOver(file string) error {
-	var version, n int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version >= 1 {
-		return err
-	}
-	if err := s.db.QueryRow("SELECT count(*) FROM scores WHERE board GLOB 'no-way-back-*'").Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		copied := strings.TrimSuffix(file, ".db") + "-before-reset.db"
-		if _, err := os.Stat(copied); errors.Is(err, os.ErrNotExist) {
-			os.Remove(copied + ".part")
-			if _, err := s.db.Exec("VACUUM INTO ?", copied+".part"); err != nil {
-				return err
-			}
-			if err := os.Rename(copied+".part", copied); err != nil {
-				return err
-			}
-		} else if err != nil {
-			return err
-		}
-	}
-	t, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer t.Rollback()
-	for _, do := range []string{"DELETE FROM scores WHERE board GLOB 'no-way-back-*'", "DELETE FROM runs WHERE board GLOB 'no-way-back-*'", "PRAGMA user_version = 1"} {
-		if _, err := t.Exec(do); err != nil {
-			return fmt.Errorf("%s: %w", do, err)
-		}
-	}
-	if err := t.Commit(); err != nil {
-		return err
-	}
-	if n > 0 {
-		log.Printf("Emptied the No Way Back tables: %d scores, all kept in %s-before-reset.db", n, strings.TrimSuffix(file, ".db"))
 	}
 	return nil
 }

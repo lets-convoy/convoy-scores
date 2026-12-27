@@ -163,7 +163,7 @@ func OpenScores(file string) (*Scores, error) {
 			s.byID[b.ID] = b
 		}
 	}
-	if err := s.update(file); err != nil {
+	if err := s.update(); err != nil {
 		db.Close()
 		return nil, err
 	}

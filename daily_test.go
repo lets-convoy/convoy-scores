@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -205,7 +204,7 @@ func TestDaysAreTidied(t *testing.T) {
 	}
 }
 
-// A file from the server before this one: nothing is lost but the No Way Back tables, and those are copied first.
+// A file from the server before this one: nothing in it is lost.
 func TestOldFile(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "scores.db")
@@ -224,15 +223,15 @@ func TestOldFile(t *testing.T) {
 	}
 	db.Close()
 	rows := func(s *sql.DB, what string) (n int) { s.QueryRow("SELECT count(*) FROM " + what).Scan(&n); return }
-	for i := range 3 { // The second and third starts mustn't empty anything again.
+	for i := range 3 { // The second and third starts have nothing left to change.
 		s, err := OpenScores(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rows(s.db, "scores WHERE board = 'convoy' AND used = '' AND attempt = 0") != 2 || rows(s.db, "runs WHERE board != 'no-way-back-cottonwood'") != 1 {
+		if rows(s.db, "scores WHERE board = 'convoy' AND used = '' AND attempt = 0") != 2 || rows(s.db, "runs") != 2 {
 			t.Error("something else was lost, start", i+1)
 		}
-		if rows(s.db, "scores WHERE board GLOB 'no-way-*'") != i {
+		if rows(s.db, "scores WHERE board GLOB 'no-way-*'") != i+1 || rows(s.db, "scores WHERE board = 'no-way-back-cottonwood' AND value = 7000 AND name = 'JOE'") != 1 {
 			t.Error("the No Way Back tables, start", i+1)
 		}
 		// What the server before this one writes, in case we go back to it
@@ -244,24 +243,5 @@ func TestOldFile(t *testing.T) {
 		}
 		s.db.Exec("DELETE FROM runs WHERE id = 'z'")
 		s.Close()
-	}
-	old, _ := sql.Open("sqlite", "file:"+filepath.Join(dir, "scores-before-reset.db"))
-	defer old.Close()
-	if rows(old, "scores") != 3 || rows(old, "scores WHERE board GLOB 'no-way-*' AND value = 7000") != 1 {
-		t.Error("the copy", rows(old, "scores"))
-	}
-	// Even when the copy can't be made, the server starts, and nothing is emptied.
-	db, _ = sql.Open("sqlite", "file:"+file)
-	db.Exec("PRAGMA user_version = 0")
-	db.Close()
-	os.Remove(filepath.Join(dir, "scores-before-reset.db"))
-	os.MkdirAll(filepath.Join(dir, "scores-before-reset.db.part", "in the way"), 0o700)
-	s, err := OpenScores(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if rows(s.db, "scores WHERE board GLOB 'no-way-*'") != 3 {
-		t.Error("emptied without a copy")
 	}
 }
