@@ -21,6 +21,18 @@ This stops made-up scores, sped-up clocks and scores sent twice. It doesn't stop
 
 There are also limits on how much one internet address can do, on message sizes, on how many rows are kept, and on how much the relay carries. Only pages on the addresses in `ORIGINS` may use it from a browser. The relay needs a password that's made for each visitor and runs out, and it refuses to reach private networks, so nobody can use it to look around yours.
 
+A table can also say what a score was made with, such as the vehicle in No Way Back. Those are listed in `with`, and nothing else is accepted.
+
+## A table every day
+
+No Way Back's Today's race has a new table for every date. One entry in `boards.json` stands for all of them: `first` is the first day, and `tries` is how many each player gets. `no-way-back-daily` gives `no-way-back-daily-2027-01-15`, and so on.
+
+- Days change at midnight in New York. A race already going then has 30 minutes to finish, and after that the table can only be read
+- Each try can put one time on the table, live or offline. The table shows which try a player's best was
+- Tries are counted for each browser, so someone who clears theirs gets more. Stopping that would take accounts
+- `GET /scores` leaves these tables out, or it would grow forever. Ask for one with `?board=`
+- The 100 best of each day are kept, live and offline
+
 Three games have no table. Trail Boss is puzzles, where the best answer can be copied. Mind the Gap is scored against the people you play with. The long Trail Crew goes on for many visits, and has no single score.
 
 ## Running it
@@ -69,6 +81,8 @@ The container has no shell, so run these on the server itself. `docker ps` shows
 `<player>` is the long code at the end of each line of the list.
 
 Back up the scores by copying the data folder while the container is stopped.
+
+The No Way Back tables were emptied once, by the first version that had daily tables, because the roads had changed. `scores-before-reset.db` in the data folder has everything from before. To put a score back, copy it from there.
 
 ## Working on it
 

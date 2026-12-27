@@ -343,7 +343,7 @@ func TestTables(t *testing.T) {
 		t.Error("they asked to be forgotten")
 	}
 	code, all := g.call("GET", "/scores", nil)
-	if code != 200 || len(all["tables"].([]any)) != len(g.s.scores.boards) {
+	if code != 200 || len(all["tables"].([]any)) != len(g.s.scores.byID) { // Not the daily ones
 		t.Error(code, all)
 	}
 	if b, _ := json.Marshal(all); strings.Contains(string(b), hash(player(3))) || strings.Contains(string(b), "player-number") {
