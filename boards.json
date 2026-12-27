@@ -23,7 +23,7 @@
   {"id": "camp-kitchen-crew", "game": "Camp Kitchen", "name": "With a crew", "kind": "points", "least": 1, "most": 12000, "rate": 80, "burst": 2500},
   {"id": "trail-crew", "game": "Trail Crew", "name": "", "kind": "time", "least": 60000, "most": 36000000, "speed": 1, "saved": true},
   {"id": "trail-badges", "game": "Trail Badges", "name": "Alone", "kind": "points", "least": 1, "most": 20000, "rate": 200, "burst": 5000},
-{"id": "no-way-back-cottonwood", "game": "No Way Back", "name": "Cottonwood Creek", "kind": "time", "least": 5900, "most": 60000, "speed": 1, "with": ["Jeep", "Wagon", "Pickup", "Cruiser", "Van"]},
+  {"id": "no-way-back-cottonwood", "game": "No Way Back", "name": "Cottonwood Creek", "kind": "time", "least": 5900, "most": 60000, "speed": 1, "with": ["Jeep", "Wagon", "Pickup", "Cruiser", "Van"]},
   {"id": "no-way-back-elephant", "game": "No Way Back", "name": "Grandpa’s Staircase", "kind": "time", "least": 8300, "most": 60000, "speed": 1, "with": ["Jeep", "Wagon", "Pickup", "Cruiser", "Van"]},
   {"id": "no-way-back-rubicon", "game": "No Way Back", "name": "Wet Sock Fork", "kind": "time", "least": 8900, "most": 60000, "speed": 1, "with": ["Jeep", "Wagon", "Pickup", "Cruiser", "Van"]},
   {"id": "no-way-back-glamis", "game": "No Way Back", "name": "Glamis Dunes", "kind": "time", "least": 8900, "most": 60000, "speed": 1, "with": ["Jeep", "Wagon", "Pickup", "Cruiser", "Van"]},
