@@ -42,8 +42,12 @@ type Board struct {
 	Rate  float64 `json:"rate,omitempty"`
 	Burst float64 `json:"burst,omitempty"`
 	// Times: how many times faster than real time the game can run, and if it can be saved and picked up another day.
-	Speed float64 `json:"speed,omitempty"`
-	Saved bool    `json:"saved,omitempty"`
+	Speed float64  `json:"speed,omitempty"`
+	Saved bool     `json:"saved,omitempty"`
+	With  []string `json:"with,omitempty"`  // what it can be played with, such as the vehicles
+	First string   `json:"first,omitempty"` // a new table every day, from this one on. See daily.go
+	Tries int      `json:"tries,omitempty"` // how many a player gets each day
+	Day   string   `json:"-"`
 }
 
 func (b *Board) better(a, than int64) bool {
@@ -155,7 +159,13 @@ func OpenScores(file string) (*Scores, error) {
 		return nil, err
 	}
 	for _, b := range s.boards {
-		s.byID[b.ID] = b
+		if b.First == "" {
+			s.byID[b.ID] = b
+		}
+	}
+	if err := s.update(); err != nil {
+		db.Close()
+		return nil, err
 	}
 	return s, nil
 }
@@ -204,20 +214,27 @@ func (s *Scores) tidy(now time.Time) {
 	}
 	s.tidied = now
 	for _, b := range s.boards {
+		if b.First != "" {
+			s.tidyDays(b, now)
+			continue
+		}
 		keep := lateFinal
 		if b.Saved {
 			keep = oldest
 		}
 		s.db.Exec("DELETE FROM runs WHERE board = ? AND seen < ?", b.ID, now.Add(-keep).UnixMilli())
-		for _, watched := range []bool{true, false} {
-			order := "DESC"
-			if b.Kind == "time" {
-				order = "ASC"
-			}
-			s.db.Exec("DELETE FROM scores WHERE board = ?1 AND watched = ?2 AND player NOT IN (SELECT player FROM scores WHERE board = ?1 AND watched = ?2 ORDER BY value "+order+", at LIMIT ?3)", b.ID, watched, keepRows)
-		}
+		s.trim(b, keepRows)
 	}
 	s.db.Exec("DELETE FROM posts WHERE at < ?", now.Add(-oldest).UnixMilli())
+}
+func (s *Scores) trim(b *Board, most int) {
+	order := "DESC"
+	if b.Kind == "time" {
+		order = "ASC"
+	}
+	for _, watched := range []bool{true, false} {
+		s.db.Exec("DELETE FROM scores WHERE board = ?1 AND watched = ?2 AND player NOT IN (SELECT player FROM scores WHERE board = ?1 AND watched = ?2 ORDER BY value "+order+", at LIMIT ?3)", b.ID, watched, most)
+	}
 }
 
 func broken(w http.ResponseWriter) { refuse(w, http.StatusInternalServerError, "scores") }
@@ -225,12 +242,15 @@ func broken(w http.ResponseWriter) { refuse(w, http.StatusInternalServerError, "
 // POST /runs: a game has started.
 func (s *Scores) Start(l *Limits) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Board, Player string }
+		var in struct {
+			Board, Player, With string
+			Attempt             int
+		}
 		if !read(w, r, &in) {
 			return
 		}
-		b := s.byID[in.Board]
-		if b == nil || !secretShape.MatchString(in.Player) {
+		b := s.board(in.Board)
+		if b == nil || !secretShape.MatchString(in.Player) || !b.takes(in.With, in.Attempt) {
 			refuse(w, http.StatusBadRequest, "run")
 			return
 		}
@@ -240,9 +260,22 @@ func (s *Scores) Start(l *Limits) http.HandlerFunc {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		now, id := s.now(), fresh()
+		now, id, me := s.now(), fresh(), hash(in.Player)
 		s.tidy(now)
-		if s.putRun(id, &Run{Board: b.ID, Player: hash(in.Player), Started: now, Seen: now, Tokens: b.Burst}) != nil {
+		if !b.mayStart(now) {
+			refuse(w, http.StatusConflict, "closed")
+			return
+		}
+		if b.Tries > 0 {
+			if ok, err := s.useTry(b, me, in.Attempt, id); err != nil {
+				broken(w)
+				return
+			} else if !ok {
+				refuse(w, http.StatusConflict, "tries")
+				return
+			}
+		}
+		if s.putRun(id, &Run{Board: b.ID, Player: me, Started: now, Seen: now, Tokens: b.Burst}) != nil {
 			broken(w)
 			return
 		}
@@ -267,12 +300,16 @@ func (s *Scores) Beat(w http.ResponseWriter, r *http.Request) {
 		broken(w)
 		return
 	}
-	if run == nil {
+	b := (*Board)(nil)
+	if run != nil {
+		b = s.board(run.Board)
+	}
+	if b == nil {
 		refuse(w, http.StatusNotFound, "run")
 		return
 	}
 	if !run.Done {
-		if b := s.byID[run.Board]; in.Value < 0 || in.Value > b.Most {
+		if in.Value < 0 || in.Value > b.Most {
 			run.Doubt = "out of range"
 		} else {
 			run.hear(b, s.now(), in.Value)
@@ -295,6 +332,8 @@ type Post struct {
 	Seconds int64  `json:"seconds"` // how long the player's own clock says the run took
 	At      int64  `json:"at"`      // when they say it ended
 	Run     string `json:"run,omitempty"`
+	With    string `json:"with,omitempty"`    // what it was played with, on tables that list it
+	Attempt int    `json:"attempt,omitempty"` // which of the day's tries it was
 }
 type Answer struct {
 	Watched bool  `json:"watched"`
@@ -310,8 +349,8 @@ func (s *Scores) Post(l *Limits) http.HandlerFunc {
 		if !read(w, r, &in) {
 			return
 		}
-		b := s.byID[in.Board]
-		if b == nil || !secretShape.MatchString(in.ID) || !secretShape.MatchString(in.Player) {
+		b := s.board(in.Board)
+		if b == nil || !secretShape.MatchString(in.ID) || !secretShape.MatchString(in.Player) || !b.takes(in.With, in.Attempt) {
 			refuse(w, http.StatusBadRequest, "score")
 			return
 		}
@@ -335,6 +374,24 @@ func (s *Scores) Post(l *Limits) http.HandlerFunc {
 		if s.db.QueryRow("SELECT answer FROM posts WHERE id = ?", post).Scan(&before) == nil {
 			reply(w, json.RawMessage(before))
 			return
+		}
+		if !b.open(now) {
+			refuse(w, http.StatusUnprocessableEntity, "closed")
+			return
+		}
+		if b.Tries > 0 {
+			began, ok, err := s.tryRun(b, me, in.Attempt)
+			if err != nil {
+				broken(w)
+				return
+			}
+			if !ok {
+				refuse(w, http.StatusUnprocessableEntity, "tries")
+				return
+			}
+			if began != in.Run { // Another try's run can't vouch for this one.
+				in.Run = ""
+			}
 		}
 		watched := false
 		if in.Run != "" {
@@ -364,7 +421,10 @@ func (s *Scores) Post(l *Limits) http.HandlerFunc {
 		if at.After(now) || now.Sub(at) > oldest || watched {
 			at = now
 		}
-		a, err := s.keep(b, me, watched, in.Value, in.Name, at)
+		a, err := s.keep(b, me, watched, in, at)
+		if err == nil && b.Tries > 0 {
+			err = s.endTry(b, me, in.Attempt)
+		}
 		if err != nil {
 			broken(w)
 			return
@@ -376,7 +436,8 @@ func (s *Scores) Post(l *Limits) http.HandlerFunc {
 }
 
 // Each player has one row in each table: their best.
-func (s *Scores) keep(b *Board, player string, watched bool, value int64, name string, at time.Time) (*Answer, error) {
+func (s *Scores) keep(b *Board, player string, watched bool, in Post, at time.Time) (*Answer, error) {
+	value, name := in.Value, in.Name
 	a := &Answer{Watched: watched, Best: value, Record: true}
 	var old int64
 	err := s.db.QueryRow("SELECT value FROM scores WHERE board = ? AND watched = ? AND player = ?", b.ID, watched, player).Scan(&old)
@@ -385,8 +446,8 @@ func (s *Scores) keep(b *Board, player string, watched bool, value int64, name s
 	}
 	if err == nil && !b.better(value, old) {
 		a.Best, a.Record = old, false
-	} else if _, err := s.db.Exec(`INSERT INTO scores (board, watched, player, value, name, at, hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, EXISTS (SELECT 1 FROM scores WHERE player = ?3 AND hidden = 1))
-		ON CONFLICT DO UPDATE SET value = excluded.value, at = excluded.at`, b.ID, watched, player, value, name, at.UnixMilli()); err != nil {
+	} else if _, err := s.db.Exec(`INSERT INTO scores (board, watched, player, value, name, at, used, attempt, hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, EXISTS (SELECT 1 FROM scores WHERE player = ?3 AND hidden = 1))
+		ON CONFLICT DO UPDATE SET value = excluded.value, at = excluded.at, used = excluded.used, attempt = excluded.attempt`, b.ID, watched, player, value, name, at.UnixMilli(), in.With, in.Attempt); err != nil {
 		return nil, err
 	}
 	// Changing your initials changes them everywhere.
@@ -414,6 +475,7 @@ func (s *Scores) Forget(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Tries that were used stay used until the day is over, or this would be a way to get more.
 	me := hash(in.Player)
 	_, err1 := s.db.Exec("DELETE FROM scores WHERE player = ?", me)
 	_, err2 := s.db.Exec("DELETE FROM runs WHERE player = ?", me)
@@ -428,9 +490,11 @@ func (s *Scores) Forget(w http.ResponseWriter, r *http.Request) {
 // ---------- The tables ----------
 
 type Row struct {
-	Name  string `json:"name"`
-	Value int64  `json:"value"`
-	Day   string `json:"day"`
+	Name    string `json:"name"`
+	Value   int64  `json:"value"`
+	Day     string `json:"day"`
+	With    string `json:"with,omitempty"`
+	Attempt int    `json:"attempt,omitempty"`
 }
 type Table struct {
 	ID      string `json:"id"`
@@ -446,7 +510,7 @@ func (s *Scores) rows(b *Board, watched bool) ([]Row, error) {
 	if b.Kind == "time" {
 		order = "ASC"
 	}
-	q, err := s.db.Query("SELECT name, value, at FROM scores WHERE board = ? AND watched = ? AND hidden = 0 ORDER BY value "+order+", at LIMIT ?", b.ID, watched, keepBest)
+	q, err := s.db.Query("SELECT name, value, at, used, attempt FROM scores WHERE board = ? AND watched = ? AND hidden = 0 ORDER BY value "+order+", at LIMIT ?", b.ID, watched, keepBest)
 	if err != nil {
 		return nil, err
 	}
@@ -455,7 +519,7 @@ func (s *Scores) rows(b *Board, watched bool) ([]Row, error) {
 	for q.Next() {
 		var r Row
 		var at int64
-		if err := q.Scan(&r.Name, &r.Value, &at); err != nil {
+		if err := q.Scan(&r.Name, &r.Value, &at, &r.With, &r.Attempt); err != nil {
 			return nil, err
 		}
 		r.Day = time.UnixMilli(at).UTC().Format(time.DateOnly)
@@ -464,7 +528,7 @@ func (s *Scores) rows(b *Board, watched bool) ([]Row, error) {
 	return out, q.Err()
 }
 
-// GET /scores: every table, or just ?board=
+// GET /scores: every table except the daily ones, or just ?board=
 func (s *Scores) Tables(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -475,8 +539,15 @@ func (s *Scores) Tables(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := []Table{}
-	for _, b := range s.boards {
-		if want != "" && want != b.ID {
+	boards := s.boards
+	if want != "" {
+		boards = nil
+		if b := s.board(want); b != nil {
+			boards = []*Board{b}
+		}
+	}
+	for _, b := range boards {
+		if b.First != "" && b.Day == "" { // There would be more of these every day. Ask for one by name.
 			continue
 		}
 		t := Table{ID: b.ID, Game: b.Game, Name: b.Name, Kind: b.Kind}
@@ -513,20 +584,27 @@ func admin(c Config, args []string) error {
 	}
 	defer s.Close()
 	if args[0] == "list" {
-		q, err := s.db.Query("SELECT board, watched, player, value, name, at, hidden FROM scores WHERE ? IN ('', board) ORDER BY board, watched DESC, value DESC", append(args, "")[1])
+		q, err := s.db.Query("SELECT board, watched, player, value, name, at, hidden, used, attempt FROM scores WHERE ? IN ('', board) ORDER BY board, watched DESC, value DESC", append(args, "")[1])
 		if err != nil {
 			return err
 		}
 		defer q.Close()
 		for q.Next() {
-			var board, player, name string
-			var value, at int64
+			var board, player, name, used string
+			var value, at, attempt int64
 			var watched, hidden bool
-			if err := q.Scan(&board, &watched, &player, &value, &name, &at, &hidden); err != nil {
+			if err := q.Scan(&board, &watched, &player, &value, &name, &at, &hidden, &used, &attempt); err != nil {
 				return err
 			}
 			how := map[bool]string{true: "watched", false: "offline"}[watched]
-			fmt.Fprintf(os.Stdout, "%-22s %s  %10d  %s  %s  %s%s\n", board, how, value, name, time.UnixMilli(at).UTC().Format("2006-01-02 15:04"), player, map[bool]string{true: "  hidden"}[hidden])
+			more := ""
+			if used != "" {
+				more = "  " + used
+			}
+			if attempt > 0 {
+				more += fmt.Sprintf("  try %d", attempt)
+			}
+			fmt.Fprintf(os.Stdout, "%-22s %s  %10d  %s  %s%s  %s%s\n", board, how, value, name, time.UnixMilli(at).UTC().Format("2006-01-02 15:04"), more, player, map[bool]string{true: "  hidden"}[hidden])
 		}
 		return q.Err()
 	}
