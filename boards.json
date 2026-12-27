@@ -45,7 +45,7 @@
   {"id": "no-way-back-cinder", "game": "No Way Back", "name": "Cinder Hills", "kind": "time", "least": 8300, "most": 60000, "speed": 1},
   {"id": "no-way-back-devils", "game": "No Way Back", "name": "Devils Garden", "kind": "time", "least": 6900, "most": 60000, "speed": 1},
   {"id": "no-way-back-crater", "game": "No Way Back", "name": "Crater Rim", "kind": "time", "least": 8600, "most": 60000, "speed": 1},
-  {"id": "rockfall-imogene", "game": "Rockfall", "name": "Imogene Pass", "kind": "points", "least": 1, "most": 6000000, "rate": 60000, "burst": 2000000},
-  {"id": "rockfall-blackbear", "game": "Rockfall", "name": "Black Bear Pass", "kind": "points", "least": 1, "most": 6000000, "rate": 60000, "burst": 2000000},
-  {"id": "rockfall-ophir", "game": "Rockfall", "name": "Ophir Pass", "kind": "points", "least": 1, "most": 6000000, "rate": 60000, "burst": 2000000}
+  {"id": "rockfall-imogene", "game": "Rockfall", "name": "Imogene Pass", "kind": "points", "least": 1, "most": 8000000, "rate": 200000, "burst": 3000000},
+  {"id": "rockfall-blackbear", "game": "Rockfall", "name": "Black Bear Pass", "kind": "points", "least": 1, "most": 8000000, "rate": 200000, "burst": 3000000},
+  {"id": "rockfall-ophir", "game": "Rockfall", "name": "Ophir Pass", "kind": "points", "least": 1, "most": 8000000, "rate": 200000, "burst": 3000000}
 ]
