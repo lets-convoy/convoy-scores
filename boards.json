@@ -29,5 +29,20 @@
   {"id": "no-way-back-glamis", "game": "No Way Back", "name": "Glamis Dunes", "kind": "time", "least": 8900, "most": 60000, "speed": 1},
   {"id": "no-way-back-longcanyon", "game": "No Way Back", "name": "Long Canyon", "kind": "time", "least": 8700, "most": 60000, "speed": 1},
   {"id": "no-way-back-blackbear", "game": "No Way Back", "name": "Black Bear Pass", "kind": "time", "least": 10300, "most": 60000, "speed": 1},
-  {"id": "no-way-back-dusy", "game": "No Way Back", "name": "Dusy Ershim", "kind": "time", "least": 10600, "most": 60000, "speed": 1}
+  {"id": "no-way-back-dusy", "game": "No Way Back", "name": "Dusy Ershim", "kind": "time", "least": 10600, "most": 60000, "speed": 1},
+  {"id": "no-way-back-imogene", "game": "No Way Back", "name": "Imogene Pass", "kind": "time", "least": 7600, "most": 60000, "speed": 1},
+  {"id": "no-way-back-engineer", "game": "No Way Back", "name": "Engineer Pass", "kind": "time", "least": 7100, "most": 60000, "speed": 1},
+  {"id": "no-way-back-ophir", "game": "No Way Back", "name": "Ophir Pass", "kind": "time", "least": 8200, "most": 60000, "speed": 1},
+  {"id": "no-way-back-slate", "game": "No Way Back", "name": "Slate River", "kind": "time", "least": 6800, "most": 60000, "speed": 1},
+  {"id": "no-way-back-medano", "game": "No Way Back", "name": "Medano Creek", "kind": "time", "least": 7600, "most": 60000, "speed": 1},
+  {"id": "no-way-back-blackcanyon", "game": "No Way Back", "name": "Black Canyon", "kind": "time", "least": 6900, "most": 60000, "speed": 1},
+  {"id": "no-way-back-fins", "game": "No Way Back", "name": "Fins and Things", "kind": "time", "least": 7700, "most": 60000, "speed": 1},
+  {"id": "no-way-back-potato", "game": "No Way Back", "name": "Potato Salad Hill", "kind": "time", "least": 7700, "most": 60000, "speed": 1},
+  {"id": "no-way-back-poison", "game": "No Way Back", "name": "Poison Spider Mesa", "kind": "time", "least": 7500, "most": 60000, "speed": 1},
+  {"id": "no-way-back-redcone", "game": "No Way Back", "name": "Red Cone", "kind": "time", "least": 7800, "most": 60000, "speed": 1},
+  {"id": "no-way-back-mirror", "game": "No Way Back", "name": "Mirror Lake", "kind": "time", "least": 8700, "most": 60000, "speed": 1},
+  {"id": "no-way-back-hagerman", "game": "No Way Back", "name": "Hagerman Pass", "kind": "time", "least": 7500, "most": 60000, "speed": 1},
+  {"id": "no-way-back-cinder", "game": "No Way Back", "name": "Cinder Hills", "kind": "time", "least": 8300, "most": 60000, "speed": 1},
+  {"id": "no-way-back-devils", "game": "No Way Back", "name": "Devils Garden", "kind": "time", "least": 6900, "most": 60000, "speed": 1},
+  {"id": "no-way-back-crater", "game": "No Way Back", "name": "Crater Rim", "kind": "time", "least": 8600, "most": 60000, "speed": 1}
 ]
