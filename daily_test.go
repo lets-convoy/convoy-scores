@@ -245,3 +245,14 @@ func TestOldFile(t *testing.T) {
 		s.Close()
 	}
 }
+
+// Rockfall's daily table has tries, but nothing to choose to play with.
+func TestDailyWithoutWith(t *testing.T) {
+	b := &Board{Tries: 3}
+	if !b.takes("", 1) || !b.takes("", 3) {
+		t.Error("a try should be taken without saying what with")
+	}
+	if b.takes("", 0) || b.takes("", 4) || b.takes("Jeep", 1) {
+		t.Error("took a try that doesn't exist, or something that isn't listed")
+	}
+}
