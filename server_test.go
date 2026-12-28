@@ -167,7 +167,7 @@ func TestCheating(t *testing.T) {
 		}
 	}
 	for what, a := range map[string][]any{
-		"faster than the truck": {"switchback-grade", int64(1200)}, "no time at all": {"supply-line-gorge", int64(100)},
+		"faster than the truck": {"switchback-grade", int64(1200)}, "no time at all": {"trail-crew", int64(100)},
 		"too big": {"convoy", int64(9e9)}, "nothing": {"convoy", int64(0)}, "less than nothing": {"convoy", int64(-5)},
 	} {
 		if code, _ := g.post(a[0].(string), 2, a[1].(int64), ""); code != 422 {
@@ -176,6 +176,9 @@ func TestCheating(t *testing.T) {
 	}
 	if code, _ := g.post("convoy", 2, 500000, "", "seconds", 60); code != 422 {
 		t.Error("half a million points in a minute offline")
+	}
+	if code, _ := g.post("supply-line-gorge-people", 2, 9000, "", "seconds", 60); code != 422 {
+		t.Error("a city in a minute offline")
 	}
 	if w, _ := g.table("convoy"); len(w) != 0 {
 		t.Error("something got into the main table", w)
@@ -225,19 +228,49 @@ func TestBrokenConnection(t *testing.T) {
 		t.Error("a game with long pauses", a)
 	}
 	// A saved game goes on another day, from a save a few seconds old.
-	r = g.run("supply-line-gorge", 1)
+	r = g.run("trail-crew", 1)
 	at := int64(0)
 	for day := 0; day < 3; day++ {
 		for i := 0; i < 80; i++ {
 			g.wait(10)
-			at += 1500
+			at += 900
 			g.beat(r, at, false)
 		}
 		g.wait(86400)
 		at -= 1000
 	}
-	if _, a := g.post("supply-line-gorge", 1, at, r); a["watched"] != true {
+	if _, a := g.post("trail-crew", 1, at, r); a["watched"] != true {
 		t.Error("a game over three days", a)
+	}
+}
+
+// Supply Line's score comes in jumps, goes on for days, and can go in the table again whenever it's higher.
+func TestGrowingCity(t *testing.T) {
+	g := start(t)
+	r, people := g.run("supply-line-gorge-people", 1), int64(0)
+	for day := 1; day <= 3; day++ {
+		for project := 0; project < 5; project++ {
+			for i := 0; i < 60; i++ {
+				g.wait(8)
+				g.beat(r, people, false)
+			}
+			people += 600
+			if project == 4 {
+				people += 1500 // the grand project
+			}
+			g.beat(r, people, false)
+		}
+		if _, a := g.post("supply-line-gorge-people", 1, people, r); a["watched"] != true || a["best"] != float64(people) {
+			t.Error("day", day, a)
+		}
+		g.wait(86400)
+	}
+	r = g.run("supply-line-frost-people", 2)
+	g.wait(60)
+	g.beat(r, 20000, false)
+	g.wait(3600)
+	if _, a := g.post("supply-line-frost-people", 2, 20000, r); a["watched"] == true {
+		t.Error("a city out of nowhere", a)
 	}
 }
 
