@@ -62,5 +62,7 @@
   {"id": "no-way-back-daily", "game": "No Way Back", "name": "Today’s race", "kind": "time", "least": 23000, "most": 240000, "speed": 1, "first": "2026-12-27", "tries": 3, "with": ["Jeep", "Wagon", "Pickup", "Cruiser", "Van"]},
   {"id": "rockfall-imogene", "game": "Rockfall", "name": "Imogene Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-blackbear", "game": "Rockfall", "name": "Black Bear Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
-  {"id": "rockfall-ophir", "game": "Rockfall", "name": "Ophir Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000}
+  {"id": "rockfall-ophir", "game": "Rockfall", "name": "Ophir Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-engineer", "game": "Rockfall", "name": "Engineer Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-poughkeepsie", "game": "Rockfall", "name": "Poughkeepsie Gulch", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000}
 ]
