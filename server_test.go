@@ -167,7 +167,7 @@ func TestCheating(t *testing.T) {
 		}
 	}
 	for what, a := range map[string][]any{
-		"faster than the truck": {"switchback-grade", int64(1200)}, "no time at all": {"trail-crew", int64(100)}, "a city in a second": {"supply-line-gorge-people", int64(9000)},
+		"faster than the truck": {"switchback-grade", int64(1200)}, "no time at all": {"trail-crew", int64(100)},
 		"too big": {"convoy", int64(9e9)}, "nothing": {"convoy", int64(0)}, "less than nothing": {"convoy", int64(-5)},
 	} {
 		if code, _ := g.post(a[0].(string), 2, a[1].(int64), ""); code != 422 {
@@ -176,6 +176,9 @@ func TestCheating(t *testing.T) {
 	}
 	if code, _ := g.post("convoy", 2, 500000, "", "seconds", 60); code != 422 {
 		t.Error("half a million points in a minute offline")
+	}
+	if code, _ := g.post("supply-line-gorge-people", 2, 9000, "", "seconds", 60); code != 422 {
+		t.Error("a city in a minute offline")
 	}
 	if w, _ := g.table("convoy"); len(w) != 0 {
 		t.Error("something got into the main table", w)
