@@ -2,7 +2,7 @@
 # README.md says what each one is for and which ports to open.
 services:
   play:
-    image: ghcr.io/lets-convoy/convoy-scores:sha-4ea6c1937234704615fd7659c263ee5a64697179
+    image: ghcr.io/lets-convoy/convoy-scores:sha-305d32c890a3bbb0427c15858dd27faec2eea4ed
     restart: unless-stopped
     environment:
       PLAY_HOST: ${PLAY_HOST:-scores.letsconvoy.dev}
