@@ -64,5 +64,6 @@
   {"id": "rockfall-blackbear", "game": "Rockfall", "name": "Black Bear Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-ophir", "game": "Rockfall", "name": "Ophir Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-engineer", "game": "Rockfall", "name": "Engineer Pass", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
-  {"id": "rockfall-poughkeepsie", "game": "Rockfall", "name": "Poughkeepsie Gulch", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000}
+  {"id": "rockfall-poughkeepsie", "game": "Rockfall", "name": "Poughkeepsie Gulch", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-daily", "game": "Rockfall", "name": "Today’s Mountain", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000, "first": "2026-12-28", "tries": 3}
 ]

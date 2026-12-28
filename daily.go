@@ -73,7 +73,8 @@ func (b *Board) takes(with string, attempt int) bool {
 	if b.Tries == 0 {
 		return attempt == 0
 	}
-	return with != "" && attempt >= 1 && attempt <= b.Tries
+	// A table that lists things to play with wants to hear which
+	return (with != "" || len(b.With) == 0) && attempt >= 1 && attempt <= b.Tries
 }
 
 // useTry spends one of a player's tries when a run starts. False means it was already spent.

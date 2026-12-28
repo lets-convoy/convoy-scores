@@ -25,7 +25,7 @@ A table can also say what a score was made with, such as the vehicle in No Way B
 
 ## A table every day
 
-No Way Back's Today's race has a new table for every date. One entry in `boards.json` stands for all of them: `first` is the first day, and `tries` is how many each player gets. `no-way-back-daily` gives `no-way-back-daily-2027-01-15`, and so on.
+No Way Back's Today's race has a new table for every date. One entry in `boards.json` stands for all of them: `first` is the first day, and `tries` is how many each player gets. `no-way-back-daily` gives `no-way-back-daily-2027-01-15`, and so on. Rockfall’s Today’s Mountain works the same way, as `rockfall-daily`.
 
 - Days change at midnight in New York. A race already going then has 30 minutes to finish, and after that the table can only be read
 - Each try can put one time on the table, live or offline. The table shows which try a player's best was
