@@ -1,10 +1,11 @@
 # Convoy scores
 
-The server behind the games at https://letsconvoy.dev, at `scores.letsconvoy.dev`. The games themselves are in [convoy-website](https://github.com/lets-convoy/convoy-website). It's one small Go program that does three jobs:
+The server behind the games at https://letsconvoy.dev, at `scores.letsconvoy.dev`. The games themselves are in [convoy-website](https://github.com/lets-convoy/convoy-website). It's one small Go program that does four jobs:
 
 - **Introduces devices** that want to play together (it speaks PeerJS's protocol).
 - **Helps them connect**: STUN tells a device its own address, and the TURN relay passes the game along when two devices can't reach each other.
 - **Keeps the high scores**, in a single SQLite file.
+- **Keeps replays** that people share, in another.
 
 The games never need it. Without it, scores stay in the browser, and online games use PeerJS's free public service.
 
@@ -34,6 +35,18 @@ No Way Back's Today's race has a new table for every date. One entry in `boards.
 - The 100 best of each day are kept, live and offline
 
 Three games have no table. Trail Boss is puzzles, where the best answer can be copied. Mind the Gap is scored against the people you play with. The long Trail Crew goes on for many visits, and has no single score.
+
+## Replays
+
+No Way Back can share a race. `POST /replays` with `{"game", "data"}` answers `{"code"}`, and `GET /replays/<code>` gives it back. The code is six letters and digits, without the ones that look alike. Sending the same race again gives the same code.
+
+- **What's kept:** the race, squeezed, plus when it was shared, when it was last watched and how often. No names, and nothing about who sent it.
+- **What's refused:** anything that isn't shaped like a replay, over 1 MB unpacked or over 160 KB squeezed. The game checks every number again before it draws anything.
+- **Limits for one address:** 10 replays at once and then one a minute, and 30 lookups at once and then one every two seconds.
+- **Room:** 500 MB in all, about 10,000 races. When it's full, new ones are refused and the old ones stay. **Nothing is ever deleted by itself.** `seen` is there so we can decide later how long to keep ones nobody watches.
+- They're in `replays.db`, next to `scores.db`, so they can never harm the scores.
+
+A new game needs its own check in `replays.go`.
 
 ## Running it
 

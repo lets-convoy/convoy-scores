@@ -35,7 +35,8 @@ func start(t *testing.T) *rig {
 	}
 	g := &rig{T: t, s: s, web: httptest.NewServer(s.routes()), at: time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)}
 	s.scores.now = func() time.Time { return g.at }
-	t.Cleanup(func() { g.web.Close(); s.peers.Close(); s.scores.Close() })
+	s.replays.now = s.scores.now
+	t.Cleanup(func() { g.web.Close(); s.peers.Close(); s.scores.Close(); s.replays.Close() })
 	return g
 }
 func (g *rig) wait(seconds float64) { g.at = g.at.Add(time.Duration(seconds * float64(time.Second))) }

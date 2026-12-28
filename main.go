@@ -81,6 +81,8 @@ type Server struct {
 	peers  *Peers
 	relay  *Relay // nil when it's turned off
 	scores *Scores
+
+	replays *Replays
 }
 
 func (s *Server) allowed(origin string) bool {
@@ -163,6 +165,8 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /runs/{id}", s.web(s.scores.Beat))
 	m.HandleFunc("POST /scores", s.web(s.scores.Post(s.limits)))
 	m.HandleFunc("DELETE /scores", s.web(s.scores.Forget))
+	m.HandleFunc("POST /replays", s.web(s.replays.Save(s.limits)))
+	m.HandleFunc("GET /replays/{code}", s.web(s.replays.Find(s.limits)))
 	m.HandleFunc("OPTIONS /", s.web(func(http.ResponseWriter, *http.Request) {}))
 	return m
 }
@@ -187,7 +191,12 @@ func open(c Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the scores in %s won't open: %w", c.Data, err)
 	}
-	s := &Server{cfg: c, limits: NewLimits(), scores: scores}
+	replays, err := OpenReplays(filepath.Join(c.Data, "replays.db"))
+	if err != nil {
+		scores.Close()
+		return nil, fmt.Errorf("the replays in %s won't open: %w", c.Data, err)
+	}
+	s := &Server{cfg: c, limits: NewLimits(), scores: scores, replays: replays}
 	s.peers = NewPeers(s.limits)
 	return s, nil
 }
@@ -198,6 +207,7 @@ func serve(c Config) error {
 		return err
 	}
 	defer s.scores.Close()
+	defer s.replays.Close()
 	if c.Host == "" {
 		log.Print("PLAY_HOST isn't set, so the relay is off. Introductions and high scores still work.")
 	} else {
