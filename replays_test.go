@@ -142,12 +142,58 @@ func TestReplayRoom(t *testing.T) {
 	if code, a := g.save(race(3, 1, 10000, true)); code != 409 || a["error"] != "full" {
 		t.Fatal(code, a)
 	}
-	// Full means no new ones. Nothing is thrown away, however long it's been.
-	g.wait(3 * 365 * 24 * 3600)
-	g.save(race(4, 1, 10000, true))
+	// Full means no new ones. The old ones stay until nobody has watched them for a year.
+	g.wait(300 * 24 * 3600)
+	if code, _ := g.save(race(4, 1, 10000, true)); code != 409 {
+		t.Fatal("something was thrown away early", code)
+	}
 	if code, _ := g.call("GET", "/replays/"+first["code"].(string), nil); code != 200 {
 		t.Fatal("an old one has gone", code)
 	}
+	g.wait(66 * 24 * 3600) // The second is now unwatched for 366 days, and makes room
+	if code, a := g.save(race(4, 1, 10000, true)); code != 200 {
+		t.Fatal(code, a)
+	}
+}
+
+func TestReplayYear(t *testing.T) {
+	g, day := start(t), 24*3600.0
+	codes := []string{}
+	for i := range 3 {
+		_, a := g.save(race(i, 1, 2000, true))
+		codes = append(codes, a["code"].(string))
+	}
+	there := func(want ...string) {
+		t.Helper()
+		rows, _ := g.s.replays.db.Query("SELECT code FROM replays ORDER BY id")
+		defer rows.Close()
+		got := []string{}
+		for rows.Next() {
+			var c string
+			rows.Scan(&c)
+			got = append(got, c)
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatal(got, want)
+		}
+	}
+	g.wait(364 * day)
+	g.call("GET", "/replays/"+codes[0], nil) // Watched
+	g.save(race(1, 1, 2000, true))           // Shared again
+	there(codes...)
+	g.wait(2 * day)
+	g.call("GET", "/replays/ZZZZZZ", nil)
+	g.call("GET", "/replays/"+codes[0], nil)
+	there(codes[0], codes[1])
+	if code, a := g.call("GET", "/replays/"+codes[2], nil); code != 404 || a["error"] != "no such replay" {
+		t.Fatal(code, a)
+	}
+	// An old one goes even when the person asking is the first in a year
+	g.wait(400 * day)
+	if code, _ := g.call("GET", "/replays/"+codes[1], nil); code != 404 {
+		t.Fatal(code)
+	}
+	there()
 }
 
 func TestReplayLimit(t *testing.T) {

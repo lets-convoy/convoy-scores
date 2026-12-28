@@ -43,7 +43,8 @@ No Way Back can share a race. `POST /replays` with `{"game", "data"}` answers `{
 - **What's kept:** the race, squeezed, plus when it was shared, when it was last watched and how often. No names, and nothing about who sent it.
 - **What's refused:** anything that isn't shaped like a replay, over 1 MB unpacked or over 160 KB squeezed. The game checks every number again before it draws anything.
 - **Limits for one address:** 10 replays at once and then one a minute, and 30 lookups at once and then one every two seconds.
-- **Room:** 500 MB in all, about 10,000 races. When it's full, new ones are refused and the old ones stay. **Nothing is ever deleted by itself.** `seen` is there so we can decide later how long to keep ones nobody watches.
+- **Room:** 500 MB in all, about 10,000 races. When it's full, new ones are refused and the old ones stay.
+- **How long:** one that nobody has watched or shared for a year is removed, and its link stops working. Watching it, or sharing the same race again, starts the year over. `replayUnseen` in `replays.go` sets it.
 - They're in `replays.db`, next to `scores.db`, so they can never harm the scores.
 
 A new game needs its own check in `replays.go`.

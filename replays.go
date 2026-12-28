@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -23,10 +24,11 @@ import (
 //
 // They live in a file of their own, so however many there are, the scores stay small and easy to copy.
 const (
-	replaySent   = 900 << 10 // The most text in one upload. A long race that the browser couldn't squeeze is about 600 KB
-	replayPlain  = 1 << 20   // Unsqueezed
-	replayStored = 160 << 10 // Squeezed. A four-stage race is about 55 KB
-	replayRoom   = 500 << 20 // All of them together. When it's full, new ones are refused, and nothing is deleted
+	replaySent   = 900 << 10            // The most text in one upload. A long race that the browser couldn't squeeze is about 600 KB
+	replayPlain  = 1 << 20              // Unsqueezed
+	replayStored = 160 << 10            // Squeezed. A four-stage race is about 55 KB
+	replayRoom   = 500 << 20            // All of them together. When it's full, new ones are refused, and the old ones stay
+	replayUnseen = 365 * 24 * time.Hour // One that nobody has watched or shared for this long is removed
 	replayStages = 6
 )
 
@@ -43,6 +45,7 @@ type Replays struct {
 	room  int64
 	mu    sync.Mutex // One is stored at a time, so the room left can't be spent twice
 	unzip chan struct{}
+	tidy  time.Time // When the old ones were last cleared out
 }
 
 func OpenReplays(file string) (*Replays, error) {
@@ -51,7 +54,7 @@ func OpenReplays(file string) (*Replays, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	// seen and views aren't used for anything yet. They're there so we can tell which ones nobody watches.
+	// seen is when it was last watched or shared. It decides when one is removed. views is only for us to look at.
 	if _, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS replays (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, game TEXT NOT NULL, same BLOB NOT NULL UNIQUE, data BLOB NOT NULL,
 			size INT NOT NULL, made INT NOT NULL, seen INT NOT NULL, views INT NOT NULL DEFAULT 0);
@@ -63,6 +66,23 @@ func OpenReplays(file string) (*Replays, error) {
 	return &Replays{db: db, now: time.Now, room: replayRoom, unzip: make(chan struct{}, 2)}, nil
 }
 func (r *Replays) Close() { r.db.Close() }
+
+// Removes the replays nobody has watched or shared for a year. Once a day is plenty, so this is called whenever one is stored or asked for.
+func (s *Replays) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if now.Sub(s.tidy) < 24*time.Hour {
+		return
+	}
+	s.tidy = now
+	a, err := s.db.Exec("DELETE FROM replays WHERE seen < ?", now.Add(-replayUnseen).UnixMilli())
+	if err != nil {
+		log.Println("clearing old replays:", err)
+	} else if n, _ := a.RowsAffected(); n > 0 {
+		log.Println("removed", n, "replays nobody has watched for a year")
+	}
+}
 
 var errReplay = errors.New("not a replay")
 
@@ -141,6 +161,7 @@ func (s *Replays) Save(limits *Limits) http.HandlerFunc {
 			refuse(w, http.StatusRequestEntityTooLarge, "too big")
 			return
 		}
+		s.clear()
 		code, status, why := s.keep(in.Game, b)
 		if why != "" {
 			refuse(w, status, why)
@@ -157,6 +178,7 @@ func (s *Replays) keep(game string, b []byte) (code string, status int, why stri
 	// The very same race again gets the same code, so sending it over and over fills nothing
 	switch err := s.db.QueryRow("SELECT code FROM replays WHERE same = ?", sum[:]).Scan(&code); {
 	case err == nil:
+		s.db.Exec("UPDATE replays SET seen = ? WHERE code = ?", now, code) // Someone is about to pass it on
 		return code, 0, ""
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", http.StatusInternalServerError, "replays"
@@ -203,6 +225,7 @@ func (s *Replays) Find(limits *Limits) http.HandlerFunc {
 			refuse(w, http.StatusNotFound, "no such replay")
 			return
 		}
+		s.clear()
 		var game string
 		var data []byte
 		switch err := s.db.QueryRow("SELECT game, data FROM replays WHERE code = ?", code).Scan(&game, &data); {
