@@ -1,9 +1,10 @@
 # Convoy scores
 
-The server behind the games at https://letsconvoy.dev, at `scores.letsconvoy.dev`. The games themselves are in [convoy-website](https://github.com/lets-convoy/convoy-website). It's one small Go program that does four jobs:
+The server behind the games at https://letsconvoy.dev, at `scores.letsconvoy.dev`. The games themselves are in [convoy-website](https://github.com/lets-convoy/convoy-website). It's one small Go program that does five jobs:
 
 - **Introduces devices** that want to play together (it speaks PeerJS's protocol).
 - **Helps them connect**: STUN tells a device its own address, and the TURN relay passes the game along when two devices can't reach each other.
+- **Keeps the time** in online games that send only what people press (`/tick`, in `clock.go`): it closes a step 30 times a second and sends everyone the same presses. It knows nothing about any game. It can also send them over a WebRTC data channel (`channel.go`), which a device reaches through the relay, so no other port is opened.
 - **Keeps the high scores**, in a single SQLite file.
 - **Keeps replays** that people share, in another.
 

@@ -46,6 +46,8 @@ type seat struct {
 
 	hidden, driving bool // Looking elsewhere, and whether we've said someone is there
 	heard           time.Time
+	latest          int          // the tick of the newest input, so a copy that comes late by the other way is ignored
+	fast            func([]byte) // the data channel, if there is one (channel.go)
 }
 
 // Says so when somebody takes their hands off a seat, or puts them back: there, looking, and heard from lately.
@@ -129,6 +131,19 @@ func (r *room) all(b []byte) {
 	}
 }
 
+// The last few ticks again, over every data channel there is.
+func (r *room) repeat() {
+	var b []byte
+	for i := range r.seats {
+		if f := r.seats[i].fast; f != nil {
+			if b == nil {
+				b, _ = json.Marshal(r.log[max(0, len(r.log)-channelTicks):])
+			}
+			f(b)
+		}
+	}
+}
+
 // Closes one tick. The caller holds the lock.
 func (r *room) close() {
 	t := closedTick{N: r.n, Came: r.came, Went: r.went}
@@ -153,6 +168,7 @@ func (r *room) close() {
 	r.log = append(r.log, b)
 	r.n++
 	r.all(b)
+	r.repeat()
 }
 
 func (r *room) here() (n int) {
@@ -259,8 +275,25 @@ func (r *room) leave(i int, out chan []byte) {
 	if r.seats[i].out != out {
 		return // Already back on another line.
 	}
-	r.seats[i].out, r.left = nil, time.Now()
+	r.seats[i].out, r.seats[i].fast, r.left = nil, nil, time.Now()
 	r.settle(i, r.left)
+}
+
+// The data channel for a seat is open. It's only used while the line that asked for it is still the seat's.
+func (r *room) faster(i int, out chan []byte, send func([]byte)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.seats[i].out == out {
+		r.seats[i].fast = send
+	}
+}
+
+func (r *room) answer(i int, out chan []byte, b []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.seats[i].out == out {
+		r.send(i, b)
+	}
 }
 
 type clockMsg struct {
@@ -269,6 +302,7 @@ type clockMsg struct {
 	T int       `json:"t"` // and the tick it's meant for
 	H []float64 `json:"h"` // a tick and what the game looked like then
 	A *int      `json:"a"` // looking elsewhere, or back
+	O *string   `json:"o"` // an offer for a data channel
 }
 
 func (r *room) hear(i int, m clockMsg) {
@@ -285,6 +319,10 @@ func (r *room) hear(i int, m clockMsg) {
 		b, _ := json.Marshal(map[string]float64{"p": *m.P})
 		r.send(i, b)
 	case m.I != nil:
+		if m.T < r.seats[i].latest {
+			return
+		}
+		r.seats[i].latest = m.T
 		if len(r.queue) < maxInputs {
 			r.queue = append(r.queue, asked{i, int(*m.I), min(m.T, r.n+ahead)}) // Late ones count from the next tick.
 		}
@@ -347,7 +385,7 @@ func (c *Clocks) Connect(s *Server) http.HandlerFunc {
 			return
 		}
 		defer ws.CloseNow()
-		ws.SetReadLimit(maxTickMsg)
+		ws.SetReadLimit(maxOffer + 1024) // Room for an offer. Anything else is far shorter.
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
 		out := make(chan []byte, 256)
@@ -373,20 +411,51 @@ func (c *Clocks) Connect(s *Server) http.HandlerFunc {
 				}
 			}
 		}()
+		var shut func() // closes the data channel
+		defer func() {
+			if shut != nil {
+				shut()
+			}
+		}()
 		// An input every frame at most, and a ping now and then.
-		pace := &bucket{left: 200, most: 200, rate: 100, at: time.Now()}
+		pace := &bucket{left: 400, most: 400, rate: 200, at: time.Now()}
+		var pacing sync.Mutex
+		fits := func() bool {
+			pacing.Lock()
+			defer pacing.Unlock()
+			return pace.take(time.Now(), 1)
+		}
 		for {
 			end, cancel := context.WithTimeout(ctx, peerQuiet)
 			_, b, err := ws.Read(end)
 			cancel()
-			if err != nil || !pace.take(time.Now(), 1) {
+			if err != nil || !fits() {
 				return
 			}
 			var m clockMsg
-			if json.Unmarshal(b, &m) != nil {
+			if json.Unmarshal(b, &m) != nil || m.O == nil && len(b) > maxTickMsg {
 				return
 			}
-			room.hear(i, m)
+			if m.O == nil {
+				room.hear(i, m)
+				continue
+			}
+			if shut != nil || s.channels == nil { // One a line.
+				continue
+			}
+			answer, stopIt, err := s.channels.Answer(*m.O, func(b []byte) {
+				// Only presses come this way.
+				var in clockMsg
+				if len(b) <= maxTickMsg && fits() && json.Unmarshal(b, &in) == nil && in.I != nil {
+					room.hear(i, clockMsg{I: in.I, T: in.T})
+				}
+			}, func(send func([]byte)) { room.faster(i, out, send) })
+			if err != nil {
+				continue
+			}
+			shut = stopIt
+			say, _ := json.Marshal(map[string]string{"s": answer})
+			room.answer(i, out, say)
 		}
 	}
 }

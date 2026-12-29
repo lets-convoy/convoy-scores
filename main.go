@@ -76,12 +76,13 @@ func secret(dir string) ([]byte, error) {
 }
 
 type Server struct {
-	cfg    Config
-	limits *Limits
-	peers  *Peers
-	clocks *Clocks
-	relay  *Relay // nil when it's turned off
-	scores *Scores
+	cfg      Config
+	limits   *Limits
+	peers    *Peers
+	clocks   *Clocks
+	channels *Channels // nil without a relay
+	relay    *Relay    // nil when it's turned off
+	scores   *Scores
 
 	replays *Replays
 }
@@ -226,6 +227,10 @@ func serve(c Config) error {
 			return err
 		}
 		defer s.relay.Close()
+		if s.channels, err = StartChannels(s.relay); err != nil {
+			return err
+		}
+		defer s.channels.Close()
 	}
 	web := &http.Server{
 		Addr: c.Addr, Handler: s.routes(), MaxHeaderBytes: 16 << 10,

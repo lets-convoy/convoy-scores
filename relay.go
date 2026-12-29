@@ -43,13 +43,16 @@ type Relay struct {
 	mu     sync.Mutex
 	active map[string]holder // whose each relay is
 	each   map[string]int
-	calls  int // how many are for voice calls
+	calls  int          // how many are for voice calls
+	extra  atomic.Int32 // the port of the clock's data channels (channel.go), the one other thing here a relay may reach
 }
 
 type holder struct {
 	who  string
 	call bool
 }
+
+func (r *Relay) allow(port int) { r.extra.Store(int32(port)) }
 
 // Voice calls may only hold this share of the ports, so the games always have the rest.
 func (r *Relay) callShare() int { return (r.cfg.RelayHigh - r.cfg.RelayLow + 1) * 3 / 5 }
@@ -270,7 +273,7 @@ func (c *relayed) WriteTo(b []byte, to net.Addr) (int, error) {
 		return len(b), nil // Dropped, as a busy network would.
 	}
 	if u.IP.Equal(c.ip) || u.IP.Equal(c.relay.IP()) {
-		if u.Port < c.relay.cfg.RelayLow || u.Port > c.relay.cfg.RelayHigh {
+		if (u.Port < c.relay.cfg.RelayLow || u.Port > c.relay.cfg.RelayHigh) && u.Port != int(c.relay.extra.Load()) {
 			return len(b), nil // Nothing else on this machine is anyone's business.
 		}
 		u = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: u.Port}
