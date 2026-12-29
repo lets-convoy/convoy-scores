@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -103,6 +104,76 @@ type Clocks struct {
 }
 
 func NewClocks() *Clocks { return &Clocks{rooms: map[string]*room{}, each: map[string]int{}} }
+
+// A restart, as for an update, takes a few seconds. The rooms are written down on the way out and read on the way back,
+// so a race waits and then carries on.
+const keptFor = 2 * time.Minute
+
+type keptRoom struct {
+	Name    string            `json:"name"`
+	Keys    []string          `json:"keys"`
+	Driving []int             `json:"driving"`
+	Need    int               `json:"need"`
+	N       int               `json:"n"`
+	Log     []json.RawMessage `json:"log"`
+}
+
+func (c *Clocks) Save(file string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var all []keptRoom
+	for _, r := range c.rooms {
+		r.mu.Lock()
+		if r.n > 0 && r.here() > 0 {
+			k := keptRoom{Name: r.name, Need: r.need, N: r.n, Log: r.log}
+			for i, s := range r.seats {
+				k.Keys = append(k.Keys, s.key)
+				if s.driving {
+					k.Driving = append(k.Driving, i)
+				}
+			}
+			all = append(all, k)
+		}
+		r.mu.Unlock()
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, b, 0o600)
+}
+
+// Load reads them back, once: the file goes. Old ones are left, since nobody is still waiting.
+func (c *Clocks) Load(file string) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return
+	}
+	b, err := os.ReadFile(file)
+	os.Remove(file)
+	var all []keptRoom
+	if err != nil || time.Since(info.ModTime()) > keptFor || json.Unmarshal(b, &all) != nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, k := range all {
+		if len(c.rooms) >= maxRooms || len(k.Keys) > maxSeats {
+			break
+		}
+		now := time.Now()
+		// Everyone is away until they're back, so the first tick says so.
+		r := &room{name: k.Name, seats: make([]seat, len(k.Keys)), need: k.Need, born: now, left: now, n: k.N, log: k.Log, went: k.Driving, notes: map[int]uint32{}, done: make(chan struct{})}
+		for i, key := range k.Keys {
+			r.seats[i].key = key
+		}
+		c.rooms[r.name] = r
+		go c.run(r)
+	}
+}
 
 func (c *Clocks) Close() {
 	c.mu.Lock()

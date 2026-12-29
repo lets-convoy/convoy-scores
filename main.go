@@ -206,6 +206,7 @@ func open(c Config) (*Server, error) {
 	s := &Server{cfg: c, limits: NewLimits(), scores: scores, replays: replays}
 	s.peers = NewPeers(s.limits)
 	s.clocks = NewClocks()
+	s.clocks.Load(filepath.Join(c.Data, "clocks.json"))
 	return s, nil
 }
 
@@ -247,6 +248,9 @@ func serve(c Config) error {
 	case <-ctx.Done():
 	}
 	s.peers.Close()
+	if err := s.clocks.Save(filepath.Join(c.Data, "clocks.json")); err != nil {
+		log.Printf("Races in progress couldn't be kept: %v", err)
+	}
 	s.clocks.Close()
 	end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
