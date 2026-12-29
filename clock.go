@@ -19,6 +19,7 @@ const (
 	tickRate     = 30
 	ahead        = 45 // the furthest past the next tick an input can be asked for
 	compare      = 60 // ticks between devices comparing notes
+	again        = 90 // the most ticks sent again at once
 	maxRooms     = 200
 	maxSeats     = 8
 	maxInputs    = 600                // waiting in one room
@@ -302,6 +303,7 @@ type clockMsg struct {
 	T int       `json:"t"` // and the tick it's meant for
 	H []float64 `json:"h"` // a tick and what the game looked like then
 	A *int      `json:"a"` // looking elsewhere, or back
+	R *int      `json:"r"` // ticks from this one again: one got lost
 	O *string   `json:"o"` // an offer for a data channel
 }
 
@@ -318,6 +320,10 @@ func (r *room) hear(i int, m clockMsg) {
 	case m.P != nil:
 		b, _ := json.Marshal(map[string]float64{"p": *m.P})
 		r.send(i, b)
+	case m.R != nil:
+		for k := max(0, *m.R); k < min(r.n, max(0, *m.R)+again); k++ {
+			r.send(i, r.log[k])
+		}
 	case m.I != nil:
 		if m.T < r.seats[i].latest {
 			return
