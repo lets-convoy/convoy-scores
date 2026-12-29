@@ -53,11 +53,11 @@ func readConfig() (Config, error) {
 	if c.TurnPort, err = strconv.Atoi(env("TURN_PORT", "3478")); err != nil {
 		return c, fmt.Errorf("TURN_PORT should be a number")
 	}
-	low, high, ok := strings.Cut(env("RELAY_PORTS", "49160-49559"), "-")
+	low, high, ok := strings.Cut(env("RELAY_PORTS", "49160-49259"), "-")
 	a, err1 := strconv.Atoi(low)
 	b, err2 := strconv.Atoi(high)
 	if !ok || err1 != nil || err2 != nil || a < 1024 || b > 65535 || a > b {
-		return c, fmt.Errorf("RELAY_PORTS should look like 49160-49559")
+		return c, fmt.Errorf("RELAY_PORTS should look like 49160-49259")
 	}
 	c.RelayLow, c.RelayHigh = a, b
 	return c, nil
@@ -180,7 +180,11 @@ func (s *Server) ice(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusTooManyRequests, "slow down")
 		return
 	}
-	reply(w, map[string]any{"iceServers": s.relay.Servers()})
+	list := s.relay.Servers
+	if r.URL.Query().Get("for") == "call" {
+		list = s.relay.CallServers
+	}
+	reply(w, map[string]any{"iceServers": list()})
 }
 
 func open(c Config) (*Server, error) {
