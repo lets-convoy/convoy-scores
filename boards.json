@@ -112,5 +112,16 @@
   {"id": "rockfall-2-medano", "game": "Rockfall", "name": "Medano Creek", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-2-rubicon", "game": "Rockfall", "name": "Rubicon Springs", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-2-dusy", "game": "Rockfall", "name": "Dusy Ershim", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-sanjuans", "game": "Rockfall", "name": "All of The San Juans", "kind": "points", "least": 1, "most": 150000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-home", "game": "Rockfall", "name": "All of Home Roads", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-high", "game": "Rockfall", "name": "All of High Country", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-water", "game": "Rockfall", "name": "All of High Water", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-air", "game": "Rockfall", "name": "All of Big Air", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-winter", "game": "Rockfall", "name": "All of Deep Winter", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-fire", "game": "Rockfall", "name": "All of Fire Mountain", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-long", "game": "Rockfall", "name": "All of The Long Haul", "kind": "points", "least": 1, "most": 120000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-canyon", "game": "Rockfall", "name": "All of Canyon Country", "kind": "points", "least": 1, "most": 120000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-snowline", "game": "Rockfall", "name": "All of Snow Line", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-granite", "game": "Rockfall", "name": "All of Granite and Sand", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-daily", "game": "Rockfall", "name": "Today’s Mountain", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000, "first": "2026-12-28", "tries": 3}
 ]
