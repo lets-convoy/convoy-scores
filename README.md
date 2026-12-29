@@ -65,7 +65,7 @@ Then:
 
 1. Point the name straight at the server. If it's on Cloudflare, use "DNS only": the relay can't go through their proxy.
 2. In the reverse proxy, send the name to `WEB_PORT`, with a certificate and WebSockets on.
-3. Let these through the firewall and router to the server: **3478** (UDP and TCP) and **49160 to 49259** (UDP).
+3. Let these through the firewall and router to the server: **3478** (UDP and TCP) and **49160 to 49559** (UDP).
 
 `https://<name>/health` answers `{"ok":true,"relay":true}` when all is well.
 

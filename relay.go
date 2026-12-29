@@ -26,7 +26,7 @@ import (
 // touches private addresses, so it can't be used to look around the network it runs on.
 const (
 	passFor     = 12 * time.Hour // longer than anyone plays
-	maxRelays   = 32             // from one household. A host with three friends uses about a dozen
+	maxRelays   = 96             // from one household. A group playing and talking under one roof can use forty
 	maxLines    = 400            // TCP connections in all
 	relaySpeed  = 128 << 10      // bytes a second for each relayed connection. The games need far less
 	relayBurst  = 1 << 20
