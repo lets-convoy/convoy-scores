@@ -1,0 +1,352 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// Clocks runs the online games that only send what people press. A room closes a tick 30 times a second and sends everyone
+// the same inputs in the same order. It never waits, and it knows nothing about any game: an input is one number a seat.
+// Every device works out the game from those. assets/rewind.js in the games has the other end, and the same clock in
+// JavaScript for when this server is down: keep them in step.
+const (
+	tickRate     = 30
+	ahead        = 45 // the furthest past the next tick an input can be asked for
+	compare      = 60 // ticks between devices comparing notes
+	maxRooms     = 200
+	maxSeats     = 8
+	maxInputs    = 600                // waiting in one room
+	maxTicks     = tickRate * 60 * 20 // a room closes after 20 minutes
+	maxClockEach = 24                 // connections from one household
+	maxTickMsg   = 256
+	patience     = 8 * time.Second  // for everyone to arrive, then it starts without them
+	empty        = 30 * time.Second // kept for someone to come back to
+)
+
+type closedTick struct {
+	N    int      `json:"n"`
+	In   [][2]int `json:"c,omitempty"` // seat and its new input
+	Came []int    `json:"j,omitempty"`
+	Went []int    `json:"g,omitempty"`
+}
+
+type asked struct{ seat, input, at int }
+
+type seat struct {
+	key  string
+	out  chan []byte // nil while nobody is there
+	stop context.CancelFunc
+}
+
+type room struct {
+	mu         sync.Mutex
+	name       string
+	seats      []seat
+	need       int
+	on         bool
+	born, left time.Time
+	n          int
+	log        []json.RawMessage
+	came, went []int
+	queue      []asked
+	notes      map[int]uint32
+	done       chan struct{}
+}
+
+type Clocks struct {
+	mu    sync.Mutex
+	rooms map[string]*room
+	each  map[string]int
+	done  bool
+}
+
+func NewClocks() *Clocks { return &Clocks{rooms: map[string]*room{}, each: map[string]int{}} }
+
+func (c *Clocks) Close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.done = true
+	for name, r := range c.rooms {
+		delete(c.rooms, name)
+		close(r.done)
+	}
+}
+
+// Sends without waiting. A device too slow to take its messages has a dead line.
+func (r *room) send(i int, b []byte) {
+	if r.seats[i].out == nil {
+		return
+	}
+	select {
+	case r.seats[i].out <- b:
+	default:
+		r.seats[i].stop()
+	}
+}
+
+func (r *room) all(b []byte) {
+	for i := range r.seats {
+		r.send(i, b)
+	}
+}
+
+// Closes one tick. The caller holds the lock.
+func (r *room) close() {
+	t := closedTick{N: r.n, Came: r.came, Went: r.went}
+	latest := make([]*int, len(r.seats))
+	keep := r.queue[:0]
+	for _, q := range r.queue {
+		if q.at <= r.n {
+			v := q.input
+			latest[q.seat] = &v
+		} else {
+			keep = append(keep, q)
+		}
+	}
+	r.queue = keep
+	for i, v := range latest {
+		if v != nil {
+			t.In = append(t.In, [2]int{i, *v})
+		}
+	}
+	r.came, r.went = nil, nil
+	b, _ := json.Marshal(t)
+	r.log = append(r.log, b)
+	r.n++
+	r.all(b)
+}
+
+func (r *room) here() (n int) {
+	for _, s := range r.seats {
+		if s.out != nil {
+			n++
+		}
+	}
+	return
+}
+
+func (c *Clocks) run(r *room) {
+	tick := time.NewTicker(time.Second / tickRate)
+	defer tick.Stop()
+	var due time.Time
+	for {
+		select {
+		case <-r.done:
+			return
+		case now := <-tick.C:
+			r.mu.Lock()
+			if !r.on && (r.here() >= r.need || now.Sub(r.born) > patience && r.here() > 0) {
+				r.on, due = true, now
+			}
+			// By the time that has passed, not by the ticker, which drops beats when the machine is busy
+			for i := 0; r.on && !due.After(now) && i < tickRate && r.n < maxTicks; i++ {
+				r.close()
+				due = due.Add(time.Second / tickRate)
+			}
+			over := r.n >= maxTicks || r.here() == 0 && now.Sub(r.left) > empty
+			r.mu.Unlock()
+			if over {
+				c.drop(r)
+				return
+			}
+		}
+	}
+}
+
+func (c *Clocks) drop(r *room) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rooms[r.name] == r {
+		delete(c.rooms, r.name)
+		close(r.done)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for i := range r.seats {
+			if r.seats[i].out != nil {
+				r.seats[i].stop()
+			}
+		}
+	}
+}
+
+// Takes a seat, making the room if this is the first there. A seat belongs to whoever took it first, by their key.
+func (c *Clocks) take(name string, seats, need, i int, key string, out chan []byte, stop context.CancelFunc) (*room, string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done {
+		return nil, "closing"
+	}
+	r := c.rooms[name]
+	if r == nil {
+		if len(c.rooms) >= maxRooms {
+			return nil, "full"
+		}
+		now := time.Now()
+		r = &room{name: name, seats: make([]seat, seats), need: need, born: now, left: now, notes: map[int]uint32{}, done: make(chan struct{})}
+		c.rooms[name] = r
+		go c.run(r)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if i >= len(r.seats) || r.seats[i].key != "" && r.seats[i].key != key {
+		return nil, "taken"
+	}
+	if r.seats[i].out != nil {
+		r.seats[i].stop() // The same device, back on a new line.
+	}
+	r.seats[i] = seat{key: key, out: out, stop: stop}
+	r.came = append(r.came, i)
+	welcome, _ := json.Marshal(map[string]any{"w": map[string]any{"n": r.n, "log": append([]json.RawMessage{}, r.log...)}})
+	r.send(i, welcome)
+	return r, ""
+}
+
+func (r *room) leave(i int, out chan []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.seats[i].out != out {
+		return // Already back on another line.
+	}
+	r.seats[i].out, r.left = nil, time.Now()
+	keep := r.queue[:0]
+	for _, q := range r.queue {
+		if q.seat != i {
+			keep = append(keep, q)
+		}
+	}
+	r.queue = keep
+	for k, s := range r.came {
+		if s == i {
+			r.came = append(r.came[:k], r.came[k+1:]...)
+			break
+		}
+	}
+	r.went = append(r.went, i)
+}
+
+type clockMsg struct {
+	P *float64  `json:"p"` // a ping, answered at once
+	I *int32    `json:"i"` // an input,
+	T int       `json:"t"` // and the tick it's meant for
+	H []float64 `json:"h"` // a tick and what the game looked like then
+}
+
+func (r *room) hear(i int, m clockMsg) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case m.P != nil:
+		b, _ := json.Marshal(map[string]float64{"p": *m.P})
+		r.send(i, b)
+	case m.I != nil:
+		if len(r.queue) < maxInputs {
+			r.queue = append(r.queue, asked{i, int(*m.I), min(m.T, r.n+ahead)}) // Late ones count from the next tick.
+		}
+	case len(m.H) == 2:
+		k, h := int(m.H[0]), uint32(m.H[1])
+		if k < 0 || k > r.n || k%compare != 0 {
+			return
+		}
+		if first, ok := r.notes[k]; !ok {
+			r.notes[k] = h
+		} else if first != h {
+			b, _ := json.Marshal(map[string]int{"d": k})
+			r.all(b)
+		}
+		delete(r.notes, k-compare*20)
+	}
+}
+
+func (c *Clocks) enter(who string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.each[who] >= maxClockEach {
+		return false
+	}
+	c.each[who]++
+	return true
+}
+
+func (c *Clocks) exit(who string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.each[who]--; c.each[who] <= 0 {
+		delete(c.each, who)
+	}
+}
+
+// Connect is one device's line to its room: /tick?room=&seats=&need=&seat=&key=
+func (c *Clocks) Connect(s *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, who := r.URL.Query(), caller(r)
+		if !s.allowed(r.Header.Get("Origin")) {
+			refuse(w, http.StatusForbidden, "origin")
+			return
+		}
+		name, key := q.Get("room"), q.Get("key")
+		seats, _ := strconv.Atoi(q.Get("seats"))
+		need, _ := strconv.Atoi(q.Get("need"))
+		i, err := strconv.Atoi(q.Get("seat"))
+		if !idShape.MatchString(name) || !idShape.MatchString(key) || seats < 1 || seats > maxSeats || need < 1 || need > seats || err != nil || i < 0 || i >= seats {
+			refuse(w, http.StatusBadRequest, "room")
+			return
+		}
+		if !s.limits.Allow("tick", who, 2, 60) || !c.enter(who) {
+			refuse(w, http.StatusTooManyRequests, "slow down")
+			return
+		}
+		defer c.exit(who)
+		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true}) // The origin was checked above.
+		if err != nil {
+			return
+		}
+		defer ws.CloseNow()
+		ws.SetReadLimit(maxTickMsg)
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		out := make(chan []byte, 256)
+		room, why := c.take(name, seats, need, i, key, out, stop)
+		if why != "" {
+			ws.Close(websocket.StatusPolicyViolation, why)
+			return
+		}
+		defer room.leave(i, out)
+		go func() {
+			defer stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case b := <-out:
+					end, cancel := context.WithTimeout(ctx, 10*time.Second)
+					err := ws.Write(end, websocket.MessageText, b)
+					cancel()
+					if err != nil {
+						return
+					}
+				}
+			}
+		}()
+		// An input every frame at most, and a ping now and then.
+		pace := &bucket{left: 200, most: 200, rate: 100, at: time.Now()}
+		for {
+			end, cancel := context.WithTimeout(ctx, peerQuiet)
+			_, b, err := ws.Read(end)
+			cancel()
+			if err != nil || !pace.take(time.Now(), 1) {
+				return
+			}
+			var m clockMsg
+			if json.Unmarshal(b, &m) != nil {
+				return
+			}
+			room.hear(i, m)
+		}
+	}
+}

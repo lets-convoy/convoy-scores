@@ -79,6 +79,7 @@ type Server struct {
 	cfg    Config
 	limits *Limits
 	peers  *Peers
+	clocks *Clocks
 	relay  *Relay // nil when it's turned off
 	scores *Scores
 
@@ -159,6 +160,7 @@ func (s *Server) routes() http.Handler {
 	// PeerJS asks for these two.
 	m.HandleFunc("GET /peerjs/id", s.web(s.peers.ID))
 	m.HandleFunc("GET /peerjs", s.peers.Connect(s))
+	m.HandleFunc("GET /tick", s.clocks.Connect(s))
 	m.HandleFunc("GET /ice", s.web(s.ice))
 	m.HandleFunc("GET /scores", s.web(s.scores.Tables))
 	m.HandleFunc("POST /runs", s.web(s.scores.Start(s.limits)))
@@ -202,6 +204,7 @@ func open(c Config) (*Server, error) {
 	}
 	s := &Server{cfg: c, limits: NewLimits(), scores: scores, replays: replays}
 	s.peers = NewPeers(s.limits)
+	s.clocks = NewClocks()
 	return s, nil
 }
 
@@ -239,6 +242,7 @@ func serve(c Config) error {
 	case <-ctx.Done():
 	}
 	s.peers.Close()
+	s.clocks.Close()
 	end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return web.Shutdown(end)
