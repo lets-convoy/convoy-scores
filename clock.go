@@ -25,8 +25,9 @@ const (
 	maxTicks     = tickRate * 60 * 20 // a room closes after 20 minutes
 	maxClockEach = 24                 // connections from one household
 	maxTickMsg   = 256
-	patience     = 8 * time.Second  // for everyone to arrive, then it starts without them
-	empty        = 30 * time.Second // kept for someone to come back to
+	patience     = 8 * time.Second         // for everyone to arrive, then it starts without them
+	empty        = 30 * time.Second        // kept for someone to come back to
+	quiet        = 1500 * time.Millisecond // without a word, and nobody is at that seat
 )
 
 type closedTick struct {
@@ -42,6 +43,38 @@ type seat struct {
 	key  string
 	out  chan []byte // nil while nobody is there
 	stop context.CancelFunc
+
+	hidden, driving bool // Looking elsewhere, and whether we've said someone is there
+	heard           time.Time
+}
+
+// Says so when somebody takes their hands off a seat, or puts them back: there, looking, and heard from lately.
+// The caller holds the lock.
+func (r *room) settle(i int, now time.Time) {
+	s := &r.seats[i]
+	is := s.out != nil && !s.hidden && now.Sub(s.heard) < quiet
+	if is == s.driving {
+		return
+	}
+	s.driving = is
+	if is {
+		r.came = append(r.came, i)
+		return
+	}
+	keep := r.queue[:0]
+	for _, q := range r.queue {
+		if q.seat != i {
+			keep = append(keep, q)
+		}
+	}
+	r.queue = keep
+	for k, c := range r.came {
+		if c == i {
+			r.came = append(r.came[:k], r.came[k+1:]...)
+			break
+		}
+	}
+	r.went = append(r.went, i)
 }
 
 type room struct {
@@ -143,6 +176,16 @@ func (c *Clocks) run(r *room) {
 			r.mu.Lock()
 			if !r.on && (r.here() >= r.need || now.Sub(r.born) > patience && r.here() > 0) {
 				r.on, due = true, now
+				for i := range r.seats {
+					r.seats[i].heard = now
+				}
+			}
+			if r.on {
+				for i := range r.seats {
+					if r.seats[i].out != nil {
+						r.settle(i, now)
+					}
+				}
 			}
 			// By the time that has passed, not by the ticker, which drops beats when the machine is busy
 			for i := 0; r.on && !due.After(now) && i < tickRate && r.n < maxTicks; i++ {
@@ -200,10 +243,13 @@ func (c *Clocks) take(name string, seats, need, i int, key string, out chan []by
 	if r.seats[i].out != nil {
 		r.seats[i].stop() // The same device, back on a new line.
 	}
-	r.seats[i] = seat{key: key, out: out, stop: stop}
-	r.came = append(r.came, i)
+	if r.seats[i].driving { // Start again from nothing
+		r.went = append(r.went, i)
+	}
+	r.seats[i] = seat{key: key, out: out, stop: stop, heard: time.Now()}
 	welcome, _ := json.Marshal(map[string]any{"w": map[string]any{"n": r.n, "log": append([]json.RawMessage{}, r.log...)}})
 	r.send(i, welcome)
+	r.settle(i, time.Now())
 	return r, ""
 }
 
@@ -214,20 +260,7 @@ func (r *room) leave(i int, out chan []byte) {
 		return // Already back on another line.
 	}
 	r.seats[i].out, r.left = nil, time.Now()
-	keep := r.queue[:0]
-	for _, q := range r.queue {
-		if q.seat != i {
-			keep = append(keep, q)
-		}
-	}
-	r.queue = keep
-	for k, s := range r.came {
-		if s == i {
-			r.came = append(r.came[:k], r.came[k+1:]...)
-			break
-		}
-	}
-	r.went = append(r.went, i)
+	r.settle(i, r.left)
 }
 
 type clockMsg struct {
@@ -235,11 +268,18 @@ type clockMsg struct {
 	I *int32    `json:"i"` // an input,
 	T int       `json:"t"` // and the tick it's meant for
 	H []float64 `json:"h"` // a tick and what the game looked like then
+	A *int      `json:"a"` // looking elsewhere, or back
 }
 
 func (r *room) hear(i int, m clockMsg) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	now := time.Now()
+	r.seats[i].heard = now
+	if m.A != nil {
+		r.seats[i].hidden = *m.A != 0
+	}
+	r.settle(i, now)
 	switch {
 	case m.P != nil:
 		b, _ := json.Marshal(map[string]float64{"p": *m.P})
