@@ -180,7 +180,11 @@ func (s *Server) ice(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusTooManyRequests, "slow down")
 		return
 	}
-	reply(w, map[string]any{"iceServers": s.relay.Servers()})
+	list := s.relay.Servers
+	if r.URL.Query().Get("for") == "call" {
+		list = s.relay.CallServers
+	}
+	reply(w, map[string]any{"iceServers": list()})
 }
 
 func open(c Config) (*Server, error) {

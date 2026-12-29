@@ -616,6 +616,26 @@ func TestRelay(t *testing.T) {
 	r.mu.Unlock()
 }
 
+// Calls get three ports in five, so the games always have some.
+func TestCallsLeaveRoom(t *testing.T) {
+	r := relayUp(t, "51.68.1.2")
+	m := r.CallServers()[1].(map[string]any)
+	call, secret := m["username"].(string), m["credential"].(string)
+	for i := 0; i < r.callShare(); i++ {
+		if _, err := r.client(t, call, secret).Allocate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	if _, err := r.client(t, call, secret).Allocate(); err == nil {
+		t.Error("a call took more than its share")
+	}
+	user, pass := r.pass()
+	if _, err := r.client(t, user, pass).Allocate(); err != nil {
+		t.Error("no room left for a game", err)
+	}
+}
+
 func TestRelayPasswords(t *testing.T) {
 	r := relayUp(t, "51.68.1.2")
 	old := fmt.Sprintf("%d:x", time.Now().Add(-time.Minute).Unix())

@@ -26,7 +26,7 @@ import (
 // touches private addresses, so it can't be used to look around the network it runs on.
 const (
 	passFor     = 12 * time.Hour // longer than anyone plays
-	maxRelays   = 32             // from one household. A host with three friends uses about a dozen
+	maxRelays   = 64             // from one household. A group playing and talking under one roof can use forty
 	maxLines    = 400            // TCP connections in all
 	relaySpeed  = 128 << 10      // bytes a second for each relayed connection. The games need far less
 	relayBurst  = 1 << 20
@@ -41,9 +41,21 @@ type Relay struct {
 	ip     atomic.Pointer[net.IP]
 	stop   chan struct{}
 	mu     sync.Mutex
-	active map[string]string // who each relay belongs to
+	active map[string]holder // whose each relay is
 	each   map[string]int
+	calls  int // how many are for voice calls
 }
+
+type holder struct {
+	who  string
+	call bool
+}
+
+// Voice calls may only hold this share of the ports, so the games always have the rest.
+func (r *Relay) callShare() int { return (r.cfg.RelayHigh - r.cfg.RelayLow + 1) * 3 / 5 }
+
+// A password asked for by a call says so in its name, which is signed, so it can't be taken off.
+const forCall = ":call-"
 
 func (r *Relay) IP() net.IP {
 	if p := r.ip.Load(); p != nil {
@@ -59,8 +71,13 @@ func (r *Relay) password(user string) string {
 }
 
 // Servers is what a browser needs to use us, good for half a day.
-func (r *Relay) Servers() []any {
-	user := fmt.Sprintf("%d:%s", time.Now().Add(passFor).Unix(), hex.EncodeToString(randomBytes(6)))
+func (r *Relay) Servers() []any { return r.servers(":") }
+
+// CallServers is the same for a voice call.
+func (r *Relay) CallServers() []any { return r.servers(forCall) }
+
+func (r *Relay) servers(between string) []any {
+	user := fmt.Sprintf("%d%s%s", time.Now().Add(passFor).Unix(), between, hex.EncodeToString(randomBytes(6)))
 	at := net.JoinHostPort(r.cfg.Host, strconv.Itoa(r.cfg.TurnPort))
 	return []any{
 		map[string]any{"urls": []string{"stun:" + at}},
@@ -86,24 +103,30 @@ func home(a net.Addr) string {
 	return household(p.Addr())
 }
 
-func (r *Relay) quota(_, _ string, from net.Addr) bool {
+func (r *Relay) quota(user, _ string, from net.Addr) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.IP() != nil && r.each[home(from)] < maxRelays
+	return r.IP() != nil && r.each[home(from)] < maxRelays && (!strings.Contains(user, forCall) || r.calls < r.callShare())
 }
-func (r *Relay) count(from net.Addr, protocol string, up bool) {
+func (r *Relay) count(from net.Addr, protocol, user string, up bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := protocol + " " + from.String()
-	who, had := r.active[k]
+	h, had := r.active[k]
 	if up && !had {
-		who = home(from)
-		r.active[k] = who
-		r.each[who]++
+		h = holder{home(from), strings.Contains(user, forCall)}
+		r.active[k] = h
+		r.each[h.who]++
+		if h.call {
+			r.calls++
+		}
 	} else if !up && had {
 		delete(r.active, k)
-		if r.each[who]--; r.each[who] <= 0 {
-			delete(r.each, who)
+		if h.call {
+			r.calls--
+		}
+		if r.each[h.who]--; r.each[h.who] <= 0 {
+			delete(r.each, h.who)
 		}
 	}
 }
@@ -147,7 +170,7 @@ func (r *Relay) findIP() {
 }
 
 func StartRelay(c Config, key []byte) (*Relay, error) {
-	r := &Relay{cfg: c, key: key, stop: make(chan struct{}), active: map[string]string{}, each: map[string]int{}}
+	r := &Relay{cfg: c, key: key, stop: make(chan struct{}), active: map[string]holder{}, each: map[string]int{}}
 	if c.PublicIP != "" && net.ParseIP(c.PublicIP).To4() == nil {
 		return nil, errors.New("PUBLIC_IP should be an address like 203.0.113.7")
 	}
@@ -166,8 +189,8 @@ func StartRelay(c Config, key []byte) (*Relay, error) {
 	r.server, err = turn.NewServer(turn.ServerConfig{
 		Realm: realm, LoggerFactory: quiet, AuthHandler: r.auth, QuotaHandler: r.quota,
 		EventHandler: turn.EventHandler{
-			OnAllocationCreated: func(src, _ net.Addr, protocol, _, _ string, _ net.Addr, _ int) { r.count(src, protocol, true) },
-			OnAllocationDeleted: func(src, _ net.Addr, protocol, _, _ string) { r.count(src, protocol, false) },
+			OnAllocationCreated: func(src, _ net.Addr, protocol, user, _ string, _ net.Addr, _ int) { r.count(src, protocol, user, true) },
+			OnAllocationDeleted: func(src, _ net.Addr, protocol, _, _ string) { r.count(src, protocol, "", false) },
 		},
 		PacketConnConfigs: []turn.PacketConnConfig{{PacketConn: udp, RelayAddressGenerator: r, PermissionHandler: r.mayReach}},
 		ListenerConfigs:   []turn.ListenerConfig{{Listener: &fewLines{Listener: tcp}, RelayAddressGenerator: r, PermissionHandler: r.mayReach}},
