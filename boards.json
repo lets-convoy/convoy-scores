@@ -149,6 +149,9 @@
   {"id": "rockfall-2-rubicon2", "game": "Rockfall", "name": "Rubicon Springs", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-2-dusy", "game": "Rockfall", "name": "Dusy Ershim", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-2-dusy2", "game": "Rockfall", "name": "Dusy Ershim", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-2-sundaydrive", "game": "Rockfall", "name": "Sunday Drive", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-2-leftfork", "game": "Rockfall", "name": "Left at the Fork", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-2-shortcut", "game": "Rockfall", "name": "The Short Cut", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-area-sanjuans", "game": "Rockfall", "name": "All of The San Juans", "kind": "points", "least": 1, "most": 150000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-area-passes", "game": "Rockfall", "name": "All of The San Juans", "kind": "points", "least": 1, "most": 150000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-area-home", "game": "Rockfall", "name": "All of Home Roads", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
@@ -171,5 +174,6 @@
   {"id": "rockfall-area-snowline2", "game": "Rockfall", "name": "All of Snow Line", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-area-granite", "game": "Rockfall", "name": "All of Granite and Sand", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-area-granitesand", "game": "Rockfall", "name": "All of Granite and Sand", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
+  {"id": "rockfall-area-scenicroute", "game": "Rockfall", "name": "All of The Scenic Route", "kind": "points", "least": 1, "most": 90000000, "rate": 1000000, "burst": 12000000},
   {"id": "rockfall-daily", "game": "Rockfall", "name": "Today’s Mountain", "kind": "points", "least": 1, "most": 30000000, "rate": 1000000, "burst": 12000000, "first": "2026-12-28", "tries": 3}
 ]
