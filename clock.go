@@ -325,6 +325,9 @@ func (r *room) hear(i int, m clockMsg) {
 			r.send(i, r.log[k])
 		}
 	case m.I != nil:
+		if r.seats[i].hidden { // Or what's held would put them straight back in the seat.
+			return
+		}
 		if m.T < r.seats[i].latest {
 			return
 		}
