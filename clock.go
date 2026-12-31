@@ -87,6 +87,7 @@ type room struct {
 	seats      []seat
 	need       int
 	on         bool
+	saved      bool // written down for a restart, so no more ticks: the copy must not fall behind
 	born, left time.Time
 	n          int
 	log        []json.RawMessage
@@ -133,6 +134,7 @@ func (c *Clocks) Save(file string) error {
 				}
 			}
 			all = append(all, k)
+			r.saved = true
 		}
 		r.mu.Unlock()
 	}
@@ -276,7 +278,7 @@ func (c *Clocks) run(r *room) {
 				}
 			}
 			// By the time that has passed, not by the ticker, which drops beats when the machine is busy
-			for i := 0; r.on && !due.After(now) && i < tickRate && r.n < maxTicks; i++ {
+			for i := 0; r.on && !r.saved && !due.After(now) && i < tickRate && r.n < maxTicks; i++ {
 				r.close()
 				due = due.Add(time.Second / tickRate)
 			}
