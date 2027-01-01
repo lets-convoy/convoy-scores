@@ -76,11 +76,13 @@ func secret(dir string) ([]byte, error) {
 }
 
 type Server struct {
-	cfg    Config
-	limits *Limits
-	peers  *Peers
-	relay  *Relay // nil when it's turned off
-	scores *Scores
+	cfg      Config
+	limits   *Limits
+	peers    *Peers
+	clocks   *Clocks
+	channels *Channels // nil without a relay
+	relay    *Relay    // nil when it's turned off
+	scores   *Scores
 
 	replays *Replays
 }
@@ -159,6 +161,7 @@ func (s *Server) routes() http.Handler {
 	// PeerJS asks for these two.
 	m.HandleFunc("GET /peerjs/id", s.web(s.peers.ID))
 	m.HandleFunc("GET /peerjs", s.peers.Connect(s))
+	m.HandleFunc("GET /tick", s.clocks.Connect(s))
 	m.HandleFunc("GET /ice", s.web(s.ice))
 	m.HandleFunc("GET /scores", s.web(s.scores.Tables))
 	m.HandleFunc("POST /runs", s.web(s.scores.Start(s.limits)))
@@ -202,6 +205,8 @@ func open(c Config) (*Server, error) {
 	}
 	s := &Server{cfg: c, limits: NewLimits(), scores: scores, replays: replays}
 	s.peers = NewPeers(s.limits)
+	s.clocks = NewClocks()
+	s.clocks.Load(filepath.Join(c.Data, "clocks.json"))
 	return s, nil
 }
 
@@ -223,6 +228,10 @@ func serve(c Config) error {
 			return err
 		}
 		defer s.relay.Close()
+		if s.channels, err = StartChannels(s.relay); err != nil {
+			return err
+		}
+		defer s.channels.Close()
 	}
 	web := &http.Server{
 		Addr: c.Addr, Handler: s.routes(), MaxHeaderBytes: 16 << 10,
@@ -239,6 +248,10 @@ func serve(c Config) error {
 	case <-ctx.Done():
 	}
 	s.peers.Close()
+	if err := s.clocks.Save(filepath.Join(c.Data, "clocks.json")); err != nil {
+		log.Printf("Races in progress couldn't be kept: %v", err)
+	}
+	s.clocks.Close()
 	end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return web.Shutdown(end)
